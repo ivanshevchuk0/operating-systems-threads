@@ -2,7 +2,7 @@
 #include <errno.h>  // defines the integer variable errno, which is
 #include <stddef.h> // size_t, SIZE_MAX, etc
 #include <stdio.h>  // printf, etc
-#include <stdlib.h> // exit, strtoull
+#include <stdlib.h> // exit, strtoull, random
 //    set by system calls and some library functions in the event of an error
 //    to indicate what went wrong
 #include <stdint.h> // SIZE_MAX
@@ -55,11 +55,31 @@ int main(int argc, char *argv[]) {
   printf("%zu\n", k);
   printf("%zu\n", t);
 
-  if(n > SIZE_MAX / k){ // n * k > SIZE_MAX
+  if (n > SIZE_MAX / k) { // n * k > SIZE_MAX
     fprintf(stderr, "Out of the range! ");
     return 1;
   }
 
   size_t arr_total = n * k;
   printf("Total number of elements in the array: %zu\n", arr_total);
+
+  size_t bytes = arr_total * sizeof(unsigned int);
+
+  // The malloc() function allocates size bytes and returns a pointer to the
+  //   allocated memory
+
+  unsigned int *array =
+      malloc(bytes); // declares a pointer to dynamically allocated memory
+  // unsigned int(4 byte) -> so for each element would be allocated 4 bytes
+
+
+  /* fill an array with some random numbers in unspecified range */
+  for(size_t i = 0; i < arr_total; ++i){
+    array[i] = rand();
+  }
+  for(size_t i = 0; i < arr_total; ++i){
+    printf("%u\n", array[i]);
+  }
+
+  free(array);
 }
