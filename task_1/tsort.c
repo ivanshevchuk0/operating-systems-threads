@@ -38,14 +38,28 @@ size_t positive_parse(const char *str) {
 
 int main(int argc, char *argv[]) {
   if (argc != 4) {
-    fprintf(stderr, "Expected one argument!\n");
+    fprintf(stderr, "Usage: %s <n> <k> <t>\n", argv[0]);
     return 1;
   }
-  // $ ./tsort <n> <k> <t>
+  // $ ./tsort <n> <k> <t> e.g. 5 100 2
   // The arguments are positive integers representing:
   // • <n> — the number of subarrays;
   // • <k> — the number of elements in each subarray;
   // • <t> — the number of worker threads
 
-  printf("%zu\n", positive_parse(argv[1])); // size_t (unsigned integer)
+  size_t n = positive_parse(argv[1]);
+  size_t k = positive_parse(argv[2]);
+  size_t t = positive_parse(argv[3]);
+
+  printf("%zu\n", n);
+  printf("%zu\n", k);
+  printf("%zu\n", t);
+
+  if(n > SIZE_MAX / k){ // n * k > SIZE_MAX
+    fprintf(stderr, "Out of the range! ");
+    return 1;
+  }
+
+  size_t arr_total = n * k;
+  printf("Total number of elements in the array: %zu\n", arr_total);
 }
