@@ -125,8 +125,12 @@ int main(int argc, char *argv[]) {
   printf("UINT_MAX: %u\n", UINT_MAX); // 4294967295
 
   print_array(array, arr_total);
-  printf("---------------------");
+  printf("---------------------\n");
   printf("%u\n", calculate_checksum(array, arr_total));
+
+  for(size_t i = 0; i < n; ++i){
+    bubble_sort(array + i * k, k); // moving and sorting the next subarray each time  
+  }
 
   free(array);
 }
