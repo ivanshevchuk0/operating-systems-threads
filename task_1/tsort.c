@@ -5,6 +5,7 @@
 #include <stdlib.h> // exit, strtoull, random
 //    set by system calls and some library functions in the event of an error
 //    to indicate what went wrong
+#include <limits.h> // INT_MAX, UINT_MAX
 #include <stdint.h> // SIZE_MAX
 
 size_t positive_parse(const char *str) {
@@ -34,6 +35,28 @@ size_t positive_parse(const char *str) {
     exit(1);
   }
   return (size_t)value;
+}
+
+void print_array(const unsigned int *array, size_t arr_total) {
+  for (size_t i = 0; i < arr_total; ++i) {
+    if (i == 10 && arr_total > 20) {
+      i = arr_total - 10;
+    }
+    printf("%u\n", array[i]);
+  }
+}
+
+unsigned int calculate_checksum(const unsigned int *array, size_t arr_total){
+  //  XOR
+  // 0 0 0
+  // 0 1 1
+  // 1 0 1
+  // 1 1 0
+  unsigned int checksum = 0;
+  for(size_t i = 0; i < arr_total; ++i){
+    checksum ^= array[i];
+  }
+  return checksum;
 }
 
 int main(int argc, char *argv[]) {
@@ -72,14 +95,24 @@ int main(int argc, char *argv[]) {
       malloc(bytes); // declares a pointer to dynamically allocated memory
   // unsigned int(4 byte) -> so for each element would be allocated 4 bytes
 
-
   /* fill an array with some random numbers in unspecified range */
-  for(size_t i = 0; i < arr_total; ++i){
-    array[i] = rand();
+  for (size_t i = 0; i < arr_total; ++i) {
+    array[i] =
+        ((unsigned int)rand() << 1) |
+        (rand() &
+         1); // after those manipulations it becomes exactly equal to UINT_MAX
   }
-  for(size_t i = 0; i < arr_total; ++i){
+  for (size_t i = 0; i < arr_total; ++i) {
     printf("%u\n", array[i]);
   }
+
+  printf("RAND_MAX: %i\n", RAND_MAX); // 2147483647
+  printf("INT_MAX:  %d\n", INT_MAX);  // 2147483647
+  printf("UINT_MAX: %u\n", UINT_MAX); // 4294967295
+
+  print_array(array, arr_total);
+  printf("---------------------");
+  printf("%u\n", calculate_checksum(array, arr_total));
 
   free(array);
 }
