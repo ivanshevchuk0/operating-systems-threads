@@ -1,3 +1,4 @@
+#include <bits/pthreadtypes.h>
 #include <ctype.h>  // isdigit
 #include <errno.h>  // defines the integer variable errno, which is
 #include <stddef.h> // size_t, SIZE_MAX, etc
@@ -6,7 +7,9 @@
 //    set by system calls and some library functions in the event of an error
 //    to indicate what went wrong
 #include <limits.h> // INT_MAX, UINT_MAX
+#include <pthread.h>
 #include <stdint.h> // SIZE_MAX
+#include <string.h> // strerror
 
 size_t positive_parse(const char *str) {
   if (*str == '\0') {
@@ -60,17 +63,23 @@ unsigned int calculate_checksum(const unsigned int *array, size_t arr_total) {
 }
 
 void bubble_sort(unsigned int *array, size_t arr_total) {
-  if(arr_total < 2) return;
+  if (arr_total < 2)
+    return;
 
   for (size_t i = 0; i < arr_total - 1; ++i) {
     for (size_t j = 0; j < arr_total - i - 1; ++j) {
-      if(array[j] > array[j + 1]){
+      if (array[j] > array[j + 1]) {
         unsigned int temp = array[j];
         array[j] = array[j + 1];
         array[j + 1] = temp;
       }
     }
   }
+}
+
+void *worker(void *arg) {
+  printf("Worker is active!");
+  return NULL;
 }
 
 int main(int argc, char *argv[]) {
@@ -92,11 +101,11 @@ int main(int argc, char *argv[]) {
   printf("%zu\n", k);
   printf("%zu\n", t);
 
+  /* Array */
   if (n > SIZE_MAX / k) { // n * k > SIZE_MAX
     fprintf(stderr, "Out of the range! ");
     return 1;
   }
-
   size_t arr_total = n * k;
   printf("Total number of elements in the array: %zu\n", arr_total);
 
@@ -128,9 +137,56 @@ int main(int argc, char *argv[]) {
   printf("---------------------\n");
   printf("%u\n", calculate_checksum(array, arr_total));
 
-  for(size_t i = 0; i < n; ++i){
-    bubble_sort(array + i * k, k); // moving and sorting the next subarray each time  
+  for (size_t i = 0; i < n; ++i) {
+    bubble_sort(array + i * k,
+                k); // moving and sorting the next subarray each time
   }
 
+  // workers - threads
+  if (t > SIZE_MAX / sizeof(pthread_t)) {
+    fprintf(stderr, "Out of the range! ");
+    free(array);
+    return 1;
+  }
+  pthread_t *threads = malloc(t * sizeof(pthread_t));
+  if (threads == NULL) {
+    fprintf(stderr, "Memory allocation failed!\n");
+    free(array);
+    return 1;
+  }
+
+  size_t counter = 0; // counts the number of threads
+  for (size_t i = 0; i < t; ++i) {
+    int status = pthread_create(&threads[i], NULL, worker, NULL);
+    if (status != 0) {
+      fprintf(stderr, "Error occurred: %s\n", strerror(status));
+      // if one thread has failed, we need to join other that was successfully
+      // created
+      for (size_t j = 0; j < counter; ++j) {
+        int status = pthread_join(threads[j], NULL);
+        if (status != 0) {
+          fprintf(stderr, "Error occurred: %s\n", strerror(status));
+          // if join fails we cannot guarantee that the worker has finished
+          // accessing the array
+          exit(EXIT_FAILURE);
+        }
+      }
+      free(threads);
+      free(array);
+      return 1;
+    }
+    counter++;
+  }
+
+  for (size_t i = 0; i < t; ++i) {
+    int status = pthread_join(threads[i], NULL);
+    if (status != 0) {
+      fprintf(stderr, "Error occurred: %s\n", strerror(status));
+      exit(EXIT_FAILURE);
+    }
+  }
+
+  printf("Done!\n");
+  free(threads);
   free(array);
 }
