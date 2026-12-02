@@ -46,17 +46,31 @@ void print_array(const unsigned int *array, size_t arr_total) {
   }
 }
 
-unsigned int calculate_checksum(const unsigned int *array, size_t arr_total){
+unsigned int calculate_checksum(const unsigned int *array, size_t arr_total) {
   //  XOR
   // 0 0 0
   // 0 1 1
   // 1 0 1
   // 1 1 0
   unsigned int checksum = 0;
-  for(size_t i = 0; i < arr_total; ++i){
+  for (size_t i = 0; i < arr_total; ++i) {
     checksum ^= array[i];
   }
   return checksum;
+}
+
+void bubble_sort(unsigned int *array, size_t arr_total) {
+  if(arr_total < 2) return;
+
+  for (size_t i = 0; i < arr_total - 1; ++i) {
+    for (size_t j = 0; j < arr_total - i - 1; ++j) {
+      if(array[j] > array[j + 1]){
+        unsigned int temp = array[j];
+        array[j] = array[j + 1];
+        array[j + 1] = temp;
+      }
+    }
+  }
 }
 
 int main(int argc, char *argv[]) {
