@@ -1,4 +1,3 @@
-#include <bits/pthreadtypes.h>
 #include <ctype.h>  // isdigit
 #include <errno.h>  // defines the integer variable errno, which is
 #include <stddef.h> // size_t, SIZE_MAX, etc
@@ -77,8 +76,17 @@ void bubble_sort(unsigned int *array, size_t arr_total) {
   }
 }
 
+typedef struct {
+  unsigned int *array;
+  size_t n;
+  size_t k;
+} SharedData;
+
 void *worker(void *arg) {
-  printf("Worker is active!");
+  SharedData *data = arg;
+  printf("Worker is active!\n");
+  printf("n = %zu\n", data->n);
+  printf("k = %zu\n", data->k);
   return NULL;
 }
 
@@ -142,6 +150,11 @@ int main(int argc, char *argv[]) {
                 k); // moving and sorting the next subarray each time
   }
 
+  SharedData data;
+  data.array = array;
+  data.n = n;
+  data.k = k;
+
   // workers - threads
   if (t > SIZE_MAX / sizeof(pthread_t)) {
     fprintf(stderr, "Out of the range! ");
@@ -157,7 +170,7 @@ int main(int argc, char *argv[]) {
 
   size_t counter = 0; // counts the number of threads
   for (size_t i = 0; i < t; ++i) {
-    int status = pthread_create(&threads[i], NULL, worker, NULL);
+    int status = pthread_create(&threads[i], NULL, worker, &data);
     if (status != 0) {
       fprintf(stderr, "Error occurred: %s\n", strerror(status));
       // if one thread has failed, we need to join other that was successfully
