@@ -82,11 +82,23 @@ typedef struct {
   size_t k;
 } SharedData;
 
+typedef struct {
+  SharedData *data;
+  size_t subarray_index;
+} WorkerData;
+
 void *worker(void *arg) {
-  SharedData *data = arg;
   printf("Worker is active!\n");
-  printf("n = %zu\n", data->n);
-  printf("k = %zu\n", data->k);
+  WorkerData *worker_data = arg;
+  SharedData *data = worker_data->data; // retrieves the address stored in the
+                                        // shared member of worker_data
+  size_t index = worker_data->subarray_index;
+
+  if (index >= data->n) {
+    return NULL;
+  }
+
+  bubble_sort(data->array + index * data->k, data->k);
   return NULL;
 }
 
@@ -117,6 +129,13 @@ int main(int argc, char *argv[]) {
   size_t arr_total = n * k;
   printf("Total number of elements in the array: %zu\n", arr_total);
 
+  if (arr_total >
+      SIZE_MAX /
+          sizeof(
+              unsigned int)) { // arr_total  * sizeof(unsigned int) > SIZE_MAX
+    fprintf(stderr, "Out of the range! ");
+    return 1;
+  }
   size_t bytes = arr_total * sizeof(unsigned int);
 
   // The malloc() function allocates size bytes and returns a pointer to the
@@ -126,15 +145,18 @@ int main(int argc, char *argv[]) {
       malloc(bytes); // declares a pointer to dynamically allocated memory
   // unsigned int(4 byte) -> so for each element would be allocated 4 bytes
 
+  // check whether malloc worked
+  if (array == NULL) {
+    fprintf(stderr, "Memory was not allocated!");
+    return 1;
+  }
+
   /* fill an array with some random numbers in unspecified range */
   for (size_t i = 0; i < arr_total; ++i) {
     array[i] =
         ((unsigned int)rand() << 1) |
         (rand() &
          1); // after those manipulations it becomes exactly equal to UINT_MAX
-  }
-  for (size_t i = 0; i < arr_total; ++i) {
-    printf("%u\n", array[i]);
   }
 
   printf("RAND_MAX: %i\n", RAND_MAX); // 2147483647
@@ -143,17 +165,29 @@ int main(int argc, char *argv[]) {
 
   print_array(array, arr_total);
   printf("---------------------\n");
-  printf("%u\n", calculate_checksum(array, arr_total));
+  // printf("%u\n", calculate_checksum(array, arr_total));
 
-  for (size_t i = 0; i < n; ++i) {
-    bubble_sort(array + i * k,
-                k); // moving and sorting the next subarray each time
-  }
+  // for (size_t i = 0; i < n; ++i) {
+  //   bubble_sort(array + i * k,
+  //               k); // moving and sorting the next subarray each time
+  // }
 
   SharedData data;
   data.array = array;
   data.n = n;
   data.k = k;
+
+  if (t > SIZE_MAX / sizeof(WorkerData)) {
+    fprintf(stderr, "Out of the range! ");
+    free(array);
+    return 1;
+  }
+  WorkerData *workers = malloc(t * sizeof(WorkerData));
+  if (workers == NULL) {
+    fprintf(stderr, "Memory allocation failed!\n");
+    free(array);
+    return 1;
+  }
 
   // workers - threads
   if (t > SIZE_MAX / sizeof(pthread_t)) {
@@ -170,7 +204,10 @@ int main(int argc, char *argv[]) {
 
   size_t counter = 0; // counts the number of threads
   for (size_t i = 0; i < t; ++i) {
-    int status = pthread_create(&threads[i], NULL, worker, &data);
+    workers[i].data = &data;
+    workers[i].subarray_index = i;
+
+    int status = pthread_create(&threads[i], NULL, worker, &workers[i]);
     if (status != 0) {
       fprintf(stderr, "Error occurred: %s\n", strerror(status));
       // if one thread has failed, we need to join other that was successfully
@@ -199,7 +236,14 @@ int main(int argc, char *argv[]) {
     }
   }
 
+  printf("After sorting:\n");
+  print_array(array, arr_total);
+
+  printf("Checksum: %u\n", calculate_checksum(array, arr_total));
+
   printf("Done!\n");
+
+  free(workers);
   free(threads);
   free(array);
 }
