@@ -76,6 +76,58 @@ void bubble_sort(unsigned int *array, size_t arr_total) {
   }
 }
 
+void merge_subarrays(const unsigned int *array, unsigned int *result, size_t n,
+                     size_t k) {
+  // physically we have one continuous array in memory
+  size_t *positions =
+      calloc(n, sizeof(size_t)); // allocates memory for an array of elements,
+                                 // initializes all allocated bytes to zero, and
+                                 // returns a pointer to the memory block
+
+  if (positions == NULL) {
+    fprintf(stderr, "Memory allocation failed!\n");
+    exit(1);
+  }
+
+  for (size_t i = 0; i < n * k; ++i) {
+    size_t min_index =
+        n; // which subarray currently contains the smallest available number
+
+    for (size_t j = 0; j < n; ++j) {
+
+      // Skip exhausted subarrays
+      if (positions[j] >= k) {
+        continue;
+      }
+
+      // Find the subarray with the smallest available element
+      if (min_index == n || array[j * k + positions[j]] <
+                                array[min_index * k + positions[min_index]]) {
+
+        min_index = j;
+      } // array[j * k + positions[j]] simply gets the current available element
+        // from subarray j
+    }
+
+    // Copy the smallest element into the resulting array
+    result[i] = array[min_index * k + positions[min_index]];
+
+    // Move to the next element of that subarray
+    positions[min_index]++;
+  }
+
+  free(positions);
+}
+
+int is_sorted(const unsigned int *array, size_t arr_total) {
+  for (size_t i = 1; i < arr_total; ++i) {
+    if (array[i - 1] > array[i]) {
+      return 0;
+    }
+  }
+
+  return 1;
+}
 
 typedef struct {
   unsigned int *array;
@@ -342,14 +394,48 @@ int main(int argc, char *argv[]) {
   pthread_cond_destroy(&data.cond);
   pthread_mutex_destroy(&data.mutex);
 
+  unsigned int *result = malloc(bytes);
+
+  if (result == NULL) {
+    fprintf(stderr, "Memory allocation failed!\n");
+
+    free(workers);
+    free(threads);
+    free(array);
+
+    return 1;
+  }
+
   printf("After sorting:\n");
   print_array(array, arr_total);
 
-  printf("Checksum: %u\n", calculate_checksum(array, arr_total));
+  merge_subarrays(array, result, n, k);
 
-  printf("Done!\n");
+  printf("After merging:\n");
+  print_array(result, arr_total);
 
+  unsigned int final_checksum = calculate_checksum(result, arr_total);
+
+  printf("Original checksum: %u\n", original_checksum);
+  printf("Final checksum: %u\n", final_checksum);
+
+  if (original_checksum != final_checksum) {
+    fprintf(stderr, "Checksum mismatch!\n");
+  }
+
+  if (is_sorted(result, arr_total)) {
+    printf("Array is correctly sorted!\n");
+  } else {
+    fprintf(stderr, "Sorting failed!\n");
+  }
+
+  int valid =
+      is_sorted(result, arr_total) && original_checksum == final_checksum;
+
+  free(result);
   free(workers);
   free(threads);
   free(array);
+
+  return valid ? 0 : 1;
 }
