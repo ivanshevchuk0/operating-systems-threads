@@ -152,7 +152,7 @@ typedef struct {
 } WorkerData;
 
 void *worker(void *arg) {
-  printf("Worker is active!\n");
+  // printf("Worker is active!\n");
   WorkerData *worker_data = arg;
   SharedData *data = worker_data->data; // retrieves the address stored in the
                                         // shared member of worker_data
@@ -187,6 +187,146 @@ void *worker(void *arg) {
 
     pthread_mutex_unlock(&data->mutex); // allows other threads to acquire it
   }
+}
+
+int parallel_sort(unsigned int *array, unsigned int *result, size_t n, size_t k,
+                  size_t t) {
+  SharedData data;
+  data.array = array;
+  data.n = n;
+  data.k = k;
+
+  if (t > SIZE_MAX / sizeof(WorkerData)) {
+    fprintf(stderr, "Out of the range! ");
+    return 1;
+  }
+  WorkerData *workers = malloc(t * sizeof(WorkerData));
+  if (workers == NULL) {
+    fprintf(stderr, "Memory allocation failed!\n");
+    free(workers);
+    return 1;
+  }
+
+  // workers - threads
+  if (t > SIZE_MAX / sizeof(pthread_t)) {
+    fprintf(stderr, "Out of the range! ");
+    free(workers);
+    return 1;
+  }
+  pthread_t *threads = malloc(t * sizeof(pthread_t));
+  if (threads == NULL) {
+    fprintf(stderr, "Memory allocation failed!\n");
+    free(workers);
+    return 1;
+  }
+
+  int status = pthread_mutex_init(&data.mutex, NULL);
+
+  if (status != 0) {
+    fprintf(stderr, "Mutex initialization failed: %s\n", strerror(status));
+
+    free(workers);
+    free(threads);
+    return 1;
+  }
+
+  data.stop = 0;
+
+  status = pthread_cond_init(&data.cond, NULL);
+
+  if (status != 0) {
+    fprintf(stderr, "Condition initialization failed: %s\n", strerror(status));
+
+    pthread_mutex_destroy(&data.mutex);
+    free(workers);
+    free(threads);
+    return 1;
+  }
+
+  size_t counter = 0; // counts the number of threads
+  for (size_t i = 0; i < t; ++i) {
+    workers[i].data = &data;
+    workers[i].subarray_index = 0;
+    workers[i].busy = 0;
+
+    int status = pthread_create(&threads[i], NULL, worker, &workers[i]);
+    if (status != 0) {
+      fprintf(stderr, "Error occurred: %s\n", strerror(status));
+      // Notify workers to terminate
+      pthread_mutex_lock(&data.mutex);
+      data.stop = 1;
+      pthread_cond_broadcast(&data.cond);
+      pthread_mutex_unlock(&data.mutex);
+
+      // if one thread has failed, we need to join other that was successfully
+      // created
+      for (size_t j = 0; j < counter; ++j) {
+        int status = pthread_join(threads[j], NULL);
+        if (status != 0) {
+          fprintf(stderr, "Error occurred: %s\n", strerror(status));
+          // if join fails we cannot guarantee that the worker has finished
+          // accessing the array
+          exit(EXIT_FAILURE);
+        }
+      }
+      pthread_cond_destroy(&data.cond);
+      pthread_mutex_destroy(&data.mutex);
+
+      free(workers);
+      free(threads);
+
+      return 1;
+    }
+    counter++;
+  }
+
+  size_t next_subarray = 0;
+
+  pthread_mutex_lock(&data.mutex);
+
+  while (next_subarray < n) {
+    int assigned = 0;
+
+    for (size_t i = 0; i < t && next_subarray < n; ++i) {
+      if (!workers[i].busy) {
+        // assign a task
+        workers[i].subarray_index = next_subarray;
+        workers[i].busy = 1;
+
+        next_subarray++;
+        assigned = 1;
+      }
+    }
+
+    if (assigned) {
+      pthread_cond_broadcast(&data.cond);
+    } else {
+      pthread_cond_wait(&data.cond, &data.mutex);
+    }
+  }
+
+  data.stop = 1;
+
+  pthread_cond_broadcast(&data.cond);
+  pthread_mutex_unlock(&data.mutex);
+
+  for (size_t i = 0; i < t; ++i) {
+    int status = pthread_join(threads[i], NULL);
+    if (status != 0) {
+      fprintf(stderr, "Error occurred: %s\n", strerror(status));
+      exit(EXIT_FAILURE);
+    }
+  }
+
+  pthread_cond_destroy(&data.cond);
+  pthread_mutex_destroy(&data.mutex);
+
+  merge_subarrays(array, result, n, k);
+
+  free(workers);
+  free(threads);
+
+  return 0;
 }
 
 int main(int argc, char *argv[]) {
@@ -261,155 +401,19 @@ int main(int argc, char *argv[]) {
   //               k); // moving and sorting the next subarray each time
   // }
 
-  SharedData data;
-  data.array = array;
-  data.n = n;
-  data.k = k;
-
-  if (t > SIZE_MAX / sizeof(WorkerData)) {
-    fprintf(stderr, "Out of the range! ");
-    free(array);
-    return 1;
-  }
-  WorkerData *workers = malloc(t * sizeof(WorkerData));
-  if (workers == NULL) {
-    fprintf(stderr, "Memory allocation failed!\n");
-    free(array);
-    free(workers);
-    return 1;
-  }
-
-  // workers - threads
-  if (t > SIZE_MAX / sizeof(pthread_t)) {
-    fprintf(stderr, "Out of the range! ");
-    free(array);
-    return 1;
-  }
-  pthread_t *threads = malloc(t * sizeof(pthread_t));
-  if (threads == NULL) {
-    fprintf(stderr, "Memory allocation failed!\n");
-    free(array);
-    return 1;
-  }
-
-  int status = pthread_mutex_init(&data.mutex, NULL);
-
-  if (status != 0) {
-    fprintf(stderr, "Mutex initialization failed: %s\n", strerror(status));
-
-    free(workers);
-    free(threads);
-    free(array);
-    return 1;
-  }
-
-  data.stop = 0;
-
-  status = pthread_cond_init(&data.cond, NULL);
-
-  if (status != 0) {
-    fprintf(stderr, "Condition initialization failed: %s\n", strerror(status));
-
-    pthread_mutex_destroy(&data.mutex);
-    free(workers);
-    free(threads);
-    free(array);
-    return 1;
-  }
-
-  size_t counter = 0; // counts the number of threads
-  for (size_t i = 0; i < t; ++i) {
-    workers[i].data = &data;
-    workers[i].subarray_index = 0;
-    workers[i].busy = 0;
-
-    int status = pthread_create(&threads[i], NULL, worker, &workers[i]);
-    if (status != 0) {
-      fprintf(stderr, "Error occurred: %s\n", strerror(status));
-      // Notify workers to terminate
-      pthread_mutex_lock(&data.mutex);
-      data.stop = 1;
-      pthread_cond_broadcast(&data.cond);
-      pthread_mutex_unlock(&data.mutex);
-
-      // if one thread has failed, we need to join other that was successfully
-      // created
-      for (size_t j = 0; j < counter; ++j) {
-        int status = pthread_join(threads[j], NULL);
-        if (status != 0) {
-          fprintf(stderr, "Error occurred: %s\n", strerror(status));
-          // if join fails we cannot guarantee that the worker has finished
-          // accessing the array
-          exit(EXIT_FAILURE);
-        }
-      }
-      pthread_cond_destroy(&data.cond);
-      pthread_mutex_destroy(&data.mutex);
-
-      free(threads);
-      free(array);
-      return 1;
-    }
-    counter++;
-  }
-
-  size_t next_subarray = 0;
-
-  pthread_mutex_lock(&data.mutex);
-
-  while (next_subarray < n) {
-    int assigned = 0;
-
-    for (size_t i = 0; i < t && next_subarray < n; ++i) {
-      if (!workers[i].busy) {
-        // assign a task
-        workers[i].subarray_index = next_subarray;
-        workers[i].busy = 1;
-
-        next_subarray++;
-        assigned = 1;
-      }
-    }
-
-    if (assigned) {
-      pthread_cond_broadcast(&data.cond);
-    } else {
-      pthread_cond_wait(&data.cond, &data.mutex);
-    }
-  }
-
-  data.stop = 1;
-
-  pthread_cond_broadcast(&data.cond);
-  pthread_mutex_unlock(&data.mutex);
-
-  for (size_t i = 0; i < t; ++i) {
-    int status = pthread_join(threads[i], NULL);
-    if (status != 0) {
-      fprintf(stderr, "Error occurred: %s\n", strerror(status));
-      exit(EXIT_FAILURE);
-    }
-  }
-
-  pthread_cond_destroy(&data.cond);
-  pthread_mutex_destroy(&data.mutex);
-
   unsigned int *result = malloc(bytes);
 
   if (result == NULL) {
     fprintf(stderr, "Memory allocation failed!\n");
-
-    free(workers);
-    free(threads);
     free(array);
-
     return 1;
   }
 
-  printf("After sorting:\n");
-  print_array(array, arr_total);
-
-  merge_subarrays(array, result, n, k);
+  if (parallel_sort(array, result, n, k, t) != 0) {
+    free(result);
+    free(array);
+    return 1;
+  }
 
   printf("After merging:\n");
   print_array(result, arr_total);
@@ -433,8 +437,6 @@ int main(int argc, char *argv[]) {
       is_sorted(result, arr_total) && original_checksum == final_checksum;
 
   free(result);
-  free(workers);
-  free(threads);
   free(array);
 
   return valid ? 0 : 1;
