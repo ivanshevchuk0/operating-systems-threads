@@ -1,3 +1,6 @@
+#define _POSIX_C_SOURCE 200809L // clock_gettime()
+#include <time.h>
+
 #include <ctype.h>  // isdigit
 #include <errno.h>  // defines the integer variable errno, which is
 #include <stddef.h> // size_t, SIZE_MAX, etc
@@ -379,6 +382,7 @@ int main(int argc, char *argv[]) {
     return 1;
   }
 
+  srand(1); // set a seed
   /* fill an array with some random numbers in unspecified range */
   for (size_t i = 0; i < arr_total; ++i) {
     array[i] =
@@ -409,11 +413,34 @@ int main(int argc, char *argv[]) {
     return 1;
   }
 
+  // time
+  struct timespec start, end; // timestamp
+
+  if (clock_gettime(CLOCK_MONOTONIC, &start) != 0) { // record the starting time
+    perror("clock_gettime");
+    free(result);
+    free(array);
+    return 1;
+  }
+
   if (parallel_sort(array, result, n, k, t) != 0) {
     free(result);
     free(array);
     return 1;
   }
+
+  if (clock_gettime(CLOCK_MONOTONIC, &end) != 0) { // record the ending time
+    perror("clock_gettime");
+    free(result);
+    free(array);
+    return 1;
+  }
+
+  double elapsed = (end.tv_sec - start.tv_sec) +
+                   (end.tv_nsec - start.tv_nsec) /
+                       1e9; // dividing by it converts nanoseconds into seconds
+
+  printf("Time: %.9f s\n", elapsed);
 
   printf("After merging:\n");
   print_array(result, arr_total);
